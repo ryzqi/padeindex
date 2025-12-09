@@ -13,3 +13,11 @@ log/*
 logs/
 parts/*
 json_results/*
+.claude/
+.serena/
+AGENTS.md
+pageindex/o200k_base.tiktoken
+tests/
+config.yaml
+openspec/
+demo_data/

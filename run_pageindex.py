@@ -1,101 +1,102 @@
+"""
+PageIndex 命令行入口
+用于处理 PDF 或 Markdown 文档并生成结构化目录树
+"""
 import argparse
 import os
 import json
-from pageindex import *
+from pageindex.page_index import page_index_main
 from pageindex.page_index_md import md_to_tree
+from pageindex.utils import ConfigLoader
 
 if __name__ == "__main__":
-    # Set up argument parser
-    parser = argparse.ArgumentParser(description='Process PDF or Markdown document and generate structure')
-    parser.add_argument('--pdf_path', type=str, help='Path to the PDF file')
-    parser.add_argument('--md_path', type=str, help='Path to the Markdown file')
+    # 设置命令行参数解析器
+    parser = argparse.ArgumentParser(description='处理 PDF 或 Markdown 文档并生成结构')
+    parser.add_argument('--pdf_path', type=str, help='PDF 文件路径')
+    parser.add_argument('--md_path', type=str, help='Markdown 文件路径')
+    parser.add_argument('--model', type=str, default='gpt-4o-2024-11-20', help='使用的模型')
 
-    parser.add_argument('--model', type=str, default='gpt-4o-2024-11-20', help='Model to use')
-
-    parser.add_argument('--toc-check-pages', type=int, default=20, 
-                      help='Number of pages to check for table of contents (PDF only)')
+    # PDF 专用参数
+    parser.add_argument('--toc-check-pages', type=int, default=20,
+                      help='检查目录的页数')
     parser.add_argument('--max-pages-per-node', type=int, default=10,
-                      help='Maximum number of pages per node (PDF only)')
+                      help='每个节点最大页数')
     parser.add_argument('--max-tokens-per-node', type=int, default=20000,
-                      help='Maximum number of tokens per node (PDF only)')
+                      help='每个节点最大 token 数')
 
+    # 通用参数
     parser.add_argument('--if-add-node-id', type=str, default='yes',
-                      help='Whether to add node id to the node')
+                      help='是否添加节点 ID')
     parser.add_argument('--if-add-node-summary', type=str, default='yes',
-                      help='Whether to add summary to the node')
+                      help='是否添加节点摘要')
     parser.add_argument('--if-add-doc-description', type=str, default='no',
-                      help='Whether to add doc description to the doc')
+                      help='是否添加文档描述')
     parser.add_argument('--if-add-node-text', type=str, default='no',
-                      help='Whether to add text to the node')
-                      
-    # Markdown specific arguments
-    parser.add_argument('--if-thinning', type=str, default='no',
-                      help='Whether to apply tree thinning for markdown (markdown only)')
-    parser.add_argument('--thinning-threshold', type=int, default=5000,
-                      help='Minimum token threshold for thinning (markdown only)')
-    parser.add_argument('--summary-token-threshold', type=int, default=200,
-                      help='Token threshold for generating summaries (markdown only)')
-    args = parser.parse_args()
-    
-    # Validate that exactly one file type is specified
-    if not args.pdf_path and not args.md_path:
-        raise ValueError("Either --pdf_path or --md_path must be specified")
-    if args.pdf_path and args.md_path:
-        raise ValueError("Only one of --pdf_path or --md_path can be specified")
-    
-    if args.pdf_path:
-        # Validate PDF file
-        if not args.pdf_path.lower().endswith('.pdf'):
-            raise ValueError("PDF file must have .pdf extension")
-        if not os.path.isfile(args.pdf_path):
-            raise ValueError(f"PDF file not found: {args.pdf_path}")
-            
-        # Process PDF file
-        # Configure options
-        opt = config(
-            model=args.model,
-            toc_check_page_num=args.toc_check_pages,
-            max_page_num_each_node=args.max_pages_per_node,
-            max_token_num_each_node=args.max_tokens_per_node,
-            if_add_node_id=args.if_add_node_id,
-            if_add_node_summary=args.if_add_node_summary,
-            if_add_doc_description=args.if_add_doc_description,
-            if_add_node_text=args.if_add_node_text
-        )
+                      help='是否添加节点文本')
 
-        # Process the PDF
+    # Markdown 专用参数
+    parser.add_argument('--if-thinning', type=str, default='no',
+                      help='是否进行树结构精简')
+    parser.add_argument('--thinning-threshold', type=int, default=5000,
+                      help='精简的最小 token 阈值')
+    parser.add_argument('--summary-token-threshold', type=int, default=200,
+                      help='生成摘要的 token 阈值')
+    args = parser.parse_args()
+
+    # 验证输入：必须且只能指定一种文件类型
+    if not args.pdf_path and not args.md_path:
+        raise ValueError("必须指定 --pdf_path 或 --md_path")
+    if args.pdf_path and args.md_path:
+        raise ValueError("只能指定 --pdf_path 或 --md_path 其中之一")
+
+    if args.pdf_path:
+        # 验证 PDF 文件
+        if not args.pdf_path.lower().endswith('.pdf'):
+            raise ValueError("PDF 文件必须以 .pdf 结尾")
+        if not os.path.isfile(args.pdf_path):
+            raise ValueError(f"PDF 文件不存在: {args.pdf_path}")
+
+        # 处理 PDF 文件
+        config_loader = ConfigLoader()
+        user_opt = {
+            'model': args.model,
+            'toc_check_page_num': args.toc_check_pages,
+            'max_page_num_each_node': args.max_pages_per_node,
+            'max_token_num_each_node': args.max_tokens_per_node,
+            'if_add_node_id': args.if_add_node_id,
+            'if_add_node_summary': args.if_add_node_summary,
+            'if_add_doc_description': args.if_add_doc_description,
+            'if_add_node_text': args.if_add_node_text,
+        }
+        opt = config_loader.load(user_opt)
+
+        # 处理 PDF
         toc_with_page_number = page_index_main(args.pdf_path, opt)
-        print('Parsing done, saving to file...')
-        
-        # Save results
-        pdf_name = os.path.splitext(os.path.basename(args.pdf_path))[0]    
+        print('解析完成，正在保存...')
+
+        # 保存结果
+        pdf_name = os.path.splitext(os.path.basename(args.pdf_path))[0]
         output_dir = './results'
         output_file = f'{output_dir}/{pdf_name}_structure.json'
         os.makedirs(output_dir, exist_ok=True)
-        
+
         with open(output_file, 'w', encoding='utf-8') as f:
             json.dump(toc_with_page_number, f, indent=2)
-        
-        print(f'Tree structure saved to: {output_file}')
-            
+
+        print(f'结构树已保存至: {output_file}')
+
     elif args.md_path:
-        # Validate Markdown file
+        # 验证 Markdown 文件
         if not args.md_path.lower().endswith(('.md', '.markdown')):
-            raise ValueError("Markdown file must have .md or .markdown extension")
+            raise ValueError("Markdown 文件必须以 .md 或 .markdown 结尾")
         if not os.path.isfile(args.md_path):
-            raise ValueError(f"Markdown file not found: {args.md_path}")
-            
-        # Process markdown file
-        print('Processing markdown file...')
-        
-        # Process the markdown
+            raise ValueError(f"Markdown 文件不存在: {args.md_path}")
+
+        # 处理 Markdown 文件
+        print('正在处理 Markdown 文件...')
         import asyncio
-        
-        # Use ConfigLoader to get consistent defaults (matching PDF behavior)
-        from pageindex.utils import ConfigLoader
+
         config_loader = ConfigLoader()
-        
-        # Create options dict with user args
         user_opt = {
             'model': args.model,
             'if_add_node_summary': args.if_add_node_summary,
@@ -104,9 +105,9 @@ if __name__ == "__main__":
             'if_add_node_id': args.if_add_node_id
         }
         
-        # Load config with defaults from config.yaml
+        # 加载配置
         opt = config_loader.load(user_opt)
-        
+
         toc_with_page_number = asyncio.run(md_to_tree(
             md_path=args.md_path,
             if_thinning=args.if_thinning.lower() == 'yes',
@@ -118,16 +119,16 @@ if __name__ == "__main__":
             if_add_node_text=opt.if_add_node_text,
             if_add_node_id=opt.if_add_node_id
         ))
-        
-        print('Parsing done, saving to file...')
-        
-        # Save results
-        md_name = os.path.splitext(os.path.basename(args.md_path))[0]    
+
+        print('解析完成，正在保存...')
+
+        # 保存结果
+        md_name = os.path.splitext(os.path.basename(args.md_path))[0]
         output_dir = './results'
         output_file = f'{output_dir}/{md_name}_structure.json'
         os.makedirs(output_dir, exist_ok=True)
-        
+
         with open(output_file, 'w', encoding='utf-8') as f:
             json.dump(toc_with_page_number, f, indent=2, ensure_ascii=False)
-        
-        print(f'Tree structure saved to: {output_file}')
+
+        print(f'结构树已保存至: {output_file}')
