@@ -20,4 +20,4 @@ pageindex/o200k_base.tiktoken
 tests/
 config.yaml
 openspec/
-demo_data/
+CLAUDE.md
